@@ -1,0 +1,11 @@
+{
+  "resource_pack_name": "Lifesteal",
+  "texture_name": "atlas.items",
+  "texture_data": {
+    "heart": {
+      "textures": [
+        "textures/items/heart"
+      ]
+    }
+  }
+}

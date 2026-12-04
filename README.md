@@ -1,33 +1,66 @@
-![5f2cc91d628c3814618c0fd03a7ff8c67440f834](https://github.com/GabBiswajit/Lifesteal/assets/121815367/f79a66ec-ea2e-40a4-9467-f872b2157275)
+# Lifesteal
 
-# How To Install
--  Download The Plugin !
--  Upload In Your Server Plugin Fills !
--  Start The Server !
+Lifesteal adds a heart-based health system to Axolotl-PM. A player who is killed by another player drops a heart. Players can consume hearts to increase their maximum health or withdraw hearts into their inventory.
 
-## Requirement
-- PocketMine-MP 5.0.0 or higher
-- [Customies plugin](https://poggit.pmmp.io/ci/DavyCraft648/Customies-NG/Customies)
+## Requirements
 
-# ![585fbdecae66270004252fb47648c5f03dee1917](https://github.com/GabBiswajit/Lifesteal/assets/121815367/6c9bd400-3307-4c96-a544-f5d43cfb0ac2)
+- Axolotl-PM with plugin API `5.0.0` or newer.
+- PHP `8.4` or newer.
+- [Customies](https://github.com/AxolotlBucketLabs/Customies).
+- [DevTools](https://github.com/AxolotlBucketLabs/DevTools) for folder loading and PHAR builds.
+- [ResourcePackManager](https://github.com/AxolotlBucketLabs/ResourcePackManager) `2.1.0` as a DevTools virion.
 
-- Life steal, Upon killing a player you gain a heart and they loose a heart.
-- Eliminations, when a player reaches 0 hearts they are eliminated.
-- Upcoming Staff can modify a player's hearts, eliminate and revive players
-- Hearts can be crafted.
-- Players can withdraw hearts.
-- Resource pack.
+The plugin targets Axolotl-PM. Upstream PocketMine-MP compatibility is not claimed.
 
-# ![e93a94d7d625672ffe020b368ccf303baf22a6a5](https://github.com/GabBiswajit/Lifesteal/assets/121815367/b3963825-5e6c-4ff8-96a9-75979c496473)
+## Installation
 
-- You Can Costomize The Ban On Heart In Config If Its Make A Crash Than set Is On **Default** : 1
-- If **register-recipes** Is true Than You Can Craft A Heart !
+For development, place `Lifesteal/` in the server's `plugins/` directory and place the `ResourcePackManager` source in `virions/ResourcePackManager/`. Install `Customies.phar` and `DevTools.phar` in `plugins/`, then restart the server.
 
-# ![ca35920dea65c7e33cd9a4e4bad59ab38b3e66b5](https://github.com/GabBiswajit/Lifesteal/assets/121815367/71dce745-b90c-486b-840d-c876559159e1)
+For a standalone artifact, run `/devtools doctor Lifesteal` and `/devtools build Lifesteal`. Test the generated `build/Lifesteal.phar` on a clean Axolotl-PM server with `Customies.phar` installed.
 
-- **/withdrawal**
-- Upcoming Command **/setheart**
+The GitHub Actions workflow checks out the pinned `ResourcePackManager`, Customies, and Axolotl-PM sources, runs PHPStan at level `max` on PHP `8.4`, builds a PHAR with DevTools `v4`, and uploads the validated artifact.
 
-# Heart Recipe
-![IMG_20230722_153523](https://github.com/GabBiswajit/Lifesteal/assets/121815367/44d2936d-00ac-4312-8462-2ad0d814374d)
+## Features
 
+- A Customies data-driven item named `lifesteal:heart`.
+- A matching resource pack registered through ResourcePackManager.
+- A configurable heart crafting recipe.
+- Temporary protection after joining the server.
+- Player health persistence in `playerdata.yml`.
+- Elimination by name ban after the configured heart threshold is reached.
+
+## Configuration
+
+The default configuration is stored in `resources/config.yml`.
+
+| Key | Description |
+| --- | --- |
+| `ban-on-hearts` | Minimum health value at which a player is eliminated. |
+| `register-recipes` | Registers the heart crafting recipe when `true`. |
+| `Protected-Time` | Join protection duration in seconds. Set to `0` to disable it. |
+| `max_health` | Maximum health in hearts. |
+| `RecipeItem1` | The `VanillaItems` factory name for the recipe center item. |
+| `RecipeItem2` | The `VanillaItems` factory name for the recipe side items. |
+| `RecipeItem3` | The `VanillaItems` factory name for the recipe corner items. |
+
+Recipe item names must be uppercase `VanillaItems` factory names such as `HEART_OF_THE_SEA`, `PRISMARINE_SHARD`, and `GOLD_INGOT`.
+
+## Commands and permissions
+
+| Command | Permission | Description |
+| --- | --- | --- |
+| `/withdrawal <amount>` | `Lifesteal.cmd.withdrawal` | Converts maximum health into heart items. |
+
+The permission is available to all players by default.
+
+## Development
+
+The repository contains `devtools.yml`, which declares `ResourcePackManager` `^2.1.0` for local folder loading and standalone PHAR builds. Keep the virion source under `virions/ResourcePackManager/` when building locally.
+
+```sh
+/devtools status
+/devtools doctor Lifesteal
+/devtools build Lifesteal
+```
+
+The resource pack source is kept under `resources/Lifesteal/` so ResourcePackManager can validate, compile, register, and unregister it during the plugin lifecycle.

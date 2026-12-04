@@ -5,10 +5,10 @@ ban-on-hearts: 1
 register-recipes: true
 
 # On Join Protected Time
-Protected-Time: "60" # Enter In Second's.
+Protected-Time: 60 # Protection duration in seconds.
 
 # Max Heart Limit
-max_health: "30" 
+max_health: 30
 
 # Recipe
 RecipeItem1: HEART_OF_THE_SEA

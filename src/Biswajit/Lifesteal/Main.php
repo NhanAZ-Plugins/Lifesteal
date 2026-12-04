@@ -1,128 +1,190 @@
 <?php
 
-declare(strict_types = 1);
+declare(strict_types=1);
 
 namespace Biswajit\Lifesteal;
 
-use pocketmine\command\CommandSender;
-use pocketmine\command\Command;
-use Biswajit\Lifesteal\EventListener;
-use pocketmine\item\VanillaItems;
-use pocketmine\utils\Config;
-use pocketmine\player\Player;
-use pocketmine\plugin\PluginBase;
-use customiesdevs\customies\item\CustomiesItemFactory;
+use AxolotlBucketLabs\Customies\Customies;
+use AxolotlBucketLabs\Customies\Item\CreativeInventoryInfo;
+use AxolotlBucketLabs\Customies\Item\ItemComponents;
+use AxolotlBucketLabs\Customies\Item\ItemDefinition;
+use AxolotlBucketLabs\Customies\Registry\ItemRegistry;
+use AxolotlBucketLabs\ResourcePackManager\ResourcePackManager;
 use Biswajit\Lifesteal\item\Heart;
+use pocketmine\command\Command;
+use pocketmine\command\CommandSender;
 use pocketmine\crafting\ExactRecipeIngredient;
 use pocketmine\crafting\ShapedRecipe;
-use pocketmine\resourcepacks\ZippedResourcePack;
-use pocketmine\scheduler\ClosureTask;
-use Symfony\Component\Filesystem\Path;
-use function array_merge;
+use pocketmine\inventory\CreativeCategory;
+use pocketmine\item\Item;
+use pocketmine\item\ItemIdentifier;
+use pocketmine\item\VanillaItems;
+use pocketmine\player\Player;
+use pocketmine\plugin\DisablePluginException;
+use pocketmine\plugin\PluginBase;
+use pocketmine\plugin\PluginException;
+use pocketmine\utils\Config;
+use function filter_var;
+use function method_exists;
+use function min;
+use function preg_match;
+use function sprintf;
+use const FILTER_VALIDATE_INT;
+use ReflectionMethod;
 
-class Main extends PluginBase {
+final class Main extends PluginBase
+{
+	public const HEART_IDENTIFIER = "lifesteal:heart";
 
-      /** @var Config */
-      private Config $playerData;
-      private Config $config;
-      private static Main $instance;
+	private static ?self $instance = null;
 
-     public static function getInstance(): Main
-    {
-        return self::$instance;
-    }
+	private ?Config $playerData = null;
 
-	public function onEnable(): void{
+	private ItemRegistry $items;
 
-        self::$instance = $this;
-        API::getInstance()->init($this);
+	public static function getInstance(): self
+	{
+		return self::$instance ?? throw new PluginException("Lifesteal is not enabled");
+	}
 
-        $this->getServer()->getPluginManager()->registerEvents(new EventListener(), $this);
+	protected function onEnable(): void
+	{
+		self::$instance = $this;
+		$this->saveDefaultConfig();
+		$this->playerData = new Config($this->getDataFolder() . "playerdata.yml", Config::YAML);
 
-        $this->saveResource("config.yml");
-        $this->saveResource("Lifesteal.mcpack");
-        
-		$rpManager = $this->getServer()->getResourcePackManager();
-		$rpManager->setResourceStack(array_merge($rpManager->getResourceStack(), [new ZippedResourcePack(Path::join($this->getDataFolder(), "Lifesteal.mcpack"))]));
-		(new \ReflectionProperty($rpManager, "serverForceResources"))->setValue($rpManager, true);
+		$customies = $this->getServer()->getPluginManager()->getPlugin("Customies");
+		if (!$customies instanceof Customies) {
+			throw new PluginException("Lifesteal requires the Customies plugin");
+		}
 
-		CustomiesItemFactory::getInstance()->registerItem(heart::class, "lifesteal:heart", "heart");
+		$this->items = $customies->getItems();
+		$this->registerHeart();
 
-         $this->playerData = new Config($this->getDataFolder() . "playerdata.yml", Config::YAML);
-         $this->config = new Config($this->getDataFolder() . "config.yml", Config::YAML, array());
+		if (!ResourcePackManager::compileAndRegister($this)) {
+			throw new DisablePluginException("Lifesteal could not register its resource pack");
+		}
 
-		if($this->getConfig()->get("register-recipes")){
-            $this->registerRecipes();
-        }
-     }
+		API::getInstance()->init($this);
+		$this->getServer()->getPluginManager()->registerEvents(new EventListener(), $this);
 
-public function getPlayerData(): Config {
-    return $this->playerData;
-}
+		if ((bool) $this->getConfig()->get("register-recipes", true)) {
+			$this->registerRecipes();
+		}
+	}
 
-public function getConfig(): Config {
-    return $this->config;
-}
+	protected function onDisable(): void
+	{
+		ResourcePackManager::unregister($this);
+		$this->playerData?->save();
+		self::$instance = null;
+	}
 
-public function registerRecipes(): void {
-    $this->getScheduler()->scheduleDelayedTask(new ClosureTask(function() : void{
-        $heart = CustomiesItemFactory::getInstance()->get("lifesteal:heart");
-        $dataFolder = $this->getDataFolder();
-        $configFilePath = $dataFolder . 'config.yml';
-        $config = yaml_parse_file($configFilePath);
-        $recipe1 = $config['RecipeItem1'];
-        $recipe2 = $config['RecipeItem2'];
-        $recipe3 = $config['RecipeItem3'];
-        $this->getServer()->getCraftingManager()->registerShapedRecipe(new ShapedRecipe(
-            [
-                "CBC",
-                "BAB",
-                "CBC"
-            ],
-            [
-                "A" => new ExactRecipeIngredient(VanillaItems::$recipe1()),
-                "B" => new ExactRecipeIngredient(VanillaItems::$recipe2()),
-                "C" => new ExactRecipeIngredient(VanillaItems::$recipe3())
-            ],
-            [$heart]
-        ));
-    }), 2);
-}
+	public function getPlayerData(): Config
+	{
+		return $this->playerData ?? throw new PluginException("Lifesteal storage is not ready");
+	}
 
-public function onCommand(CommandSender $sender, Command $command, string $label, array $args): bool {
-    if ($command->getName() === "withdrawal") {
+	public function getHeart(int $amount = 1): Item
+	{
+		return $this->items->get(self::HEART_IDENTIFIER, $amount);
+	}
 
-        if (!$sender instanceof Player) {
-            $sender->sendMessage("This command can only be used in-game.");
-            return false;
-        }
-        if (!isset($args[0])) {
-            $sender->sendMessage("§e/withdrawal <amount>");
-            return false;
-            }
+	private function registerHeart(): void
+	{
+		$this->items->register(new ItemDefinition(
+			identifier: self::HEART_IDENTIFIER,
+			factory: static fn(int $typeId): Heart => new Heart(new ItemIdentifier($typeId)),
+			components: ItemComponents::create()
+				->icon("heart")
+				->fireResistant(),
+			creativeInfo: new CreativeInventoryInfo(category: CreativeCategory::ITEMS),
+		));
+	}
 
-        $amount = (int) $args[0] + (int) $args[0];
-        $health = $sender->getHealth();
-        if($health <= $amount) {
-         $sender->sendMessage("§cYou Don't Have $args[0] Health To Withdrawal !!");
-            return false;
-        }
+	private function registerRecipes(): void
+	{
+		$this->getServer()->getCraftingManager()->registerShapedRecipe(new ShapedRecipe(
+			[
+				"CBC",
+				"BAB",
+				"CBC",
+			],
+			[
+				"A" => new ExactRecipeIngredient($this->getConfiguredVanillaItem("RecipeItem1")),
+				"B" => new ExactRecipeIngredient($this->getConfiguredVanillaItem("RecipeItem2")),
+				"C" => new ExactRecipeIngredient($this->getConfiguredVanillaItem("RecipeItem3")),
+			],
+			[$this->getHeart()],
+		));
+	}
 
-        $heart = CustomiesItemFactory::getInstance()->get("lifesteal:heart");
-        $heart->setCount((int)$args[0]);
+	private function getConfiguredVanillaItem(string $configKey): Item
+	{
+		$itemName = $this->getConfig()->get($configKey);
+		if (!is_string($itemName) || preg_match('/^[A-Z][A-Z0-9_]*$/D', $itemName) !== 1 || !method_exists(VanillaItems::class, $itemName)) {
+			throw new PluginException(sprintf("Invalid vanilla item configured for %s", $configKey));
+		}
 
-        if (!$sender->getInventory()->canAddItem($heart)) {
-            $sender->sendMessage("§cYour Inventory is Full. Please Empty it!");
-            return false;
-        }
+		$method = new ReflectionMethod(VanillaItems::class, $itemName);
+		if (!$method->isStatic() || $method->getNumberOfRequiredParameters() !== 0) {
+			throw new PluginException(sprintf("VanillaItems::%s() is not a zero-argument static factory", $itemName));
+		}
 
-    	$health = $sender->getHealth();
-        $playerhealth = (int) $args[0];
-        $amount = $playerhealth + $playerhealth;
-        $sender->setMaxHealth($sender->getMaxHealth() - $amount);
-        $sender->getInventory()->addItem($heart);
-        $sender->sendMessage("§l§aYou have successfully withdrawn a heart.");
-    }
-	return false;
-  }
+		$item = $method->invoke(null);
+		if (!$item instanceof Item) {
+			throw new PluginException(sprintf("VanillaItems::%s() did not return an item", $itemName));
+		}
+
+		return $item;
+	}
+
+	public function onCommand(CommandSender $sender, Command $command, string $label, array $args): bool
+	{
+		if ($command->getName() !== "withdrawal") {
+			return false;
+		}
+
+		if (!$sender instanceof Player) {
+			$sender->sendMessage("This command can only be used in-game.");
+			return true;
+		}
+
+		$amount = $this->parsePositiveInteger($args[0] ?? null);
+		if ($amount === null) {
+			$sender->sendMessage("Usage: /withdrawal <amount>");
+			return true;
+		}
+
+		$healthCost = $amount * 2;
+		if ($healthCost > $sender->getMaxHealth() - 2) {
+			$sender->sendMessage("You must keep at least one heart.");
+			return true;
+		}
+
+		$heart = $this->getHeart($amount);
+		if (!$sender->getInventory()->canAddItem($heart)) {
+			$sender->sendMessage("Your inventory is full. Please empty a slot first.");
+			return true;
+		}
+
+		$newMaxHealth = $sender->getMaxHealth() - $healthCost;
+		$sender->setMaxHealth($newMaxHealth);
+		$sender->setHealth(min($sender->getHealth(), (float) $newMaxHealth));
+		$sender->getInventory()->addItem($heart);
+		API::getInstance()->savePlayer($sender);
+		$sender->sendMessage(sprintf("You withdrew %d heart%s.", $amount, $amount === 1 ? "" : "s"));
+
+		return true;
+	}
+
+	private function parsePositiveInteger(mixed $value): ?int
+	{
+		if (!is_string($value) || preg_match('/^[1-9][0-9]*$/D', $value) !== 1) {
+			return null;
+		}
+
+		$amount = filter_var($value, FILTER_VALIDATE_INT);
+		return is_int($amount) ? $amount : null;
+	}
 }

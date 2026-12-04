@@ -1,8 +1,9 @@
 name: Lifesteal
 main: Biswajit\Lifesteal\Main
 author: Biswajit
-version: 2.1.0
-api: 5.0.0
+version: 3.0.0
+api: [5.0.0]
+load: STARTUP
 depend:
 - Customies
 description: You can steal hearts from the players you kill!

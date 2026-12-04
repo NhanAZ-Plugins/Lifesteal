@@ -1,0 +1,18 @@
+{
+  "format_version": 2,
+  "header": {
+    "description": "Lifesteal v1",
+    "name": "Lifesteal",
+    "uuid": "4bd4d66c-76aa-4fcb-a331-d2de993d745d",
+    "version": [1, 0, 0],
+    "min_engine_version": [1, 17, 0]
+  },
+  "modules": [
+    {
+      "description": "Lifesteal RP V.1.1",
+      "type": "resources",
+      "uuid": "0ade2ab2-fc4a-4ad7-bc19-f8e986a4b909",
+      "version": [1, 0, 0]
+    }
+  ]
+}
